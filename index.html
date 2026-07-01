@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VEDHAS — Mission Simulation</title>
+<meta name="description" content="Interactive cinematic simulation of the VEDHAS Mosquito Dart all-phase lunar mission — from orbital ejection to data relay.">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Inter:wght@300;400;600&display=swap');
+
+  :root {
+    --hav: #00d4ff;
+    --dart: #f0c040;
+    --glow: #00ffcc;
+    --warn: #ff6b35;
+    --ok: #39ff14;
+    --bg: #030712;
+    --panel: rgba(0,212,255,0.06);
+    --border: rgba(0,212,255,0.25);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: #e0f7ff;
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+  #hud { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+
+  /* Title */
+  #title-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #title-bar h1 { font-family: 'Orbitron', sans-serif; font-size: 20px; font-weight: 900; letter-spacing: 5px; color: #fff; text-shadow: 0 0 20px var(--hav), 0 0 40px var(--hav); }
+  #title-bar p { font-size: 10px; color: var(--hav); letter-spacing: 3px; margin-top: 2px; }
+
+  /* Phase badge */
+  #phase-badge { position: absolute; top: 78px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.75); border: 1px solid var(--hav); padding: 7px 26px; border-radius: 30px; text-align: center; transition: all 0.5s; white-space: nowrap; }
+  #phase-name { font-family: 'Orbitron', sans-serif; font-size: 12px; letter-spacing: 3px; color: var(--hav); }
+  #phase-time { font-size: 10px; color: #aaa; margin-top: 2px; }
+
+  /* Panels */
+  .side-panel { position: absolute; top: 72px; width: 210px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; backdrop-filter: blur(4px); }
+  #telem-panel { left: 14px; }
+  #anatomy-panel { right: 14px; }
+
+  .panel-title { font-family: 'Orbitron', sans-serif; font-size: 9px; letter-spacing: 3px; color: var(--hav); border-bottom: 1px solid var(--border); padding-bottom: 5px; margin-bottom: 8px; }
+
+  .trow { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 10.5px; }
+  .tlabel { color: #7aaabb; }
+  .tval { color: var(--ok); font-weight: bold; }
+  .tval.warm { color: var(--warn); }
+  .tval.blue { color: var(--hav); }
+
+  .sbar-wrap { margin-bottom: 7px; }
+  .sbar-lbl { font-size: 9px; color: #7aaabb; margin-bottom: 2px; }
+  .sbar { height: 3px; background: rgba(255,255,255,0.1); border-radius: 2px; overflow: hidden; }
+  .sbar-fill { height: 100%; background: linear-gradient(90deg, var(--glow), var(--hav)); border-radius: 2px; transition: width 0.3s; }
+
+  .aitem { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; font-size: 10px; padding: 4px 7px; border-radius: 4px; border: 1px solid transparent; transition: all 0.4s; }
+  .aitem.on { background: rgba(0,212,255,0.1); border-color: rgba(0,212,255,0.35); box-shadow: 0 0 8px rgba(0,212,255,0.2); }
+  .aitem.fired { background: rgba(255,107,53,0.1); border-color: rgba(255,107,53,0.35); }
+  .aitem.done { background: rgba(57,255,20,0.06); border-color: rgba(57,255,20,0.2); }
+  .adot { width: 7px; height: 7px; border-radius: 50%; background: #333; flex-shrink: 0; transition: all 0.4s; }
+  .adot.on { background: var(--hav); box-shadow: 0 0 5px var(--hav); }
+  .adot.fired { background: var(--warn); box-shadow: 0 0 5px var(--warn); }
+  .adot.done { background: var(--ok); box-shadow: 0 0 5px var(--ok); }
+
+  /* Timeline */
+  #timeline { position: absolute; bottom: 62px; left: 50%; transform: translateX(-50%); width: 68%; max-width: 780px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 18px; backdrop-filter: blur(4px); pointer-events: all; }
+  .tlphases { display: flex; gap: 3px; }
+  .tlph { flex: 1; text-align: center; font-size: 8.5px; color: #444; padding: 3px 3px 5px; border-top: 2px solid #333; cursor: pointer; transition: all 0.3s; letter-spacing: 0.3px; }
+  .tlph.active { color: var(--hav); border-top-color: var(--hav); text-shadow: 0 0 8px var(--hav); }
+  .tlph.done { color: var(--ok); border-top-color: var(--ok); }
+  .tlnum { font-family: 'Orbitron', sans-serif; font-size: 11px; font-weight: 700; }
+  #tl-prog { margin-top: 6px; height: 2px; background: rgba(255,255,255,0.07); border-radius: 1px; overflow: hidden; }
+  #tl-prog-fill { height: 100%; background: linear-gradient(90deg, var(--ok), var(--hav), var(--warn)); border-radius: 1px; transition: width 0.2s; }
+
+  /* Controls */
+  #controls { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; pointer-events: all; }
+  .cbtn { background: rgba(0,212,255,0.07); border: 1px solid var(--border); color: var(--hav); font-family: 'Orbitron', sans-serif; font-size: 9px; letter-spacing: 2px; padding: 7px 16px; border-radius: 5px; cursor: pointer; transition: all 0.2s; }
+  .cbtn:hover { background: rgba(0,212,255,0.18); box-shadow: 0 0 10px rgba(0,212,255,0.35); }
+  .cbtn.green { background: rgba(57,255,20,0.07); border-color: rgba(57,255,20,0.3); color: var(--ok); }
+  .cbtn.green:hover { background: rgba(57,255,20,0.16); box-shadow: 0 0 10px rgba(57,255,20,0.35); }
+
+  /* Packet overlay */
+  #pkt-ovl { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: rgba(0,0,0,0.93); border: 1px solid var(--glow); border-radius: 10px; padding: 20px 28px; text-align: center; display: none; z-index: 20; box-shadow: 0 0 40px rgba(0,255,200,0.25); min-width: 380px; }
+  #pkt-ovl h2 { font-family: 'Orbitron', sans-serif; font-size: 12px; letter-spacing: 3px; color: var(--glow); margin-bottom: 14px; }
+  .hgrid { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-bottom: 12px; }
+  .hbyte { background: rgba(0,255,200,0.08); border: 1px solid rgba(0,255,200,0.25); border-radius: 4px; padding: 3px 7px; font-size: 12px; color: var(--glow); animation: hfade 0.12s ease forwards; }
+  @keyframes hfade { from { opacity:0; transform:scale(0.7); } to { opacity:1; transform:scale(1); } }
+  .pkt-fields { text-align: left; font-size: 10px; line-height: 1.9; color: #888; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(0,255,200,0.15); }
+  .pkt-fields span { color: var(--glow); }
+
+  /* Signal overlay */
+  #sig-ovl { position: absolute; top: 45%; left: 50%; transform: translate(-50%,-50%); text-align: center; display: none; z-index: 20; pointer-events: none; }
+  .rings { position: relative; width: 110px; height: 110px; margin: 0 auto; }
+  .ring { position: absolute; border: 2px solid var(--warn); border-radius: 50%; top: 50%; left: 50%; transform: translate(-50%,-50%) scale(0); opacity: 0; animation: rp 1.6s ease-out infinite; }
+  .ring:nth-child(1) { width: 28px; height: 28px; animation-delay: 0s; }
+  .ring:nth-child(2) { width: 56px; height: 56px; animation-delay: 0.28s; }
+  .ring:nth-child(3) { width: 84px; height: 84px; animation-delay: 0.56s; }
+  .ring:nth-child(4) { width: 110px; height: 110px; animation-delay: 0.84s; }
+  @keyframes rp { 0%{transform:translate(-50%,-50%)scale(0);opacity:.9} 100%{transform:translate(-50%,-50%)scale(1);opacity:0} }
+  .sig-lbl { font-family: 'Orbitron', sans-serif; font-size: 13px; letter-spacing: 3px; color: var(--warn); text-shadow: 0 0 16px var(--warn); margin-top: 10px; }
+
+  /* Scanlines */
+  #scan { position: absolute; top:0;left:0;width:100%;height:100%; background: repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.025) 2px,rgba(0,0,0,0.025) 4px); pointer-events: none; z-index: 30; }
+
+  /* Corners */
+  .cor { position: absolute; width: 22px; height: 22px; pointer-events: none; z-index: 5; }
+  .cor::before,.cor::after { content:''; position:absolute; background:var(--hav); }
+  .cor::before { width:100%;height:1.5px; }
+  .cor::after { width:1.5px;height:100%; }
+  .cor.tl { top:8px;left:8px; }
+  .cor.tr { top:8px;right:8px;transform:scaleX(-1); }
+  .cor.bl { bottom:8px;left:8px;transform:scaleY(-1); }
+  .cor.br { bottom:8px;right:8px;transform:scale(-1); }
+
+  /* Mission complete banner */
+  #mission-complete { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); display:none; text-align:center; z-index:25; }
+  #mission-complete h2 { font-family:'Orbitron',sans-serif; font-size:28px; font-weight:900; letter-spacing:6px; color:var(--ok); text-shadow:0 0 30px var(--ok),0 0 60px var(--ok); animation: mc-pulse 1.5s ease-in-out infinite; }
+  #mission-complete p { font-size:12px; letter-spacing:3px; color:var(--hav); margin-top:10px; }
+  @keyframes mc-pulse { 0%,100%{opacity:1;} 50%{opacity:0.6;} }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="scan"></div>
+<div class="cor tl"></div><div class="cor tr"></div><div class="cor bl"></div><div class="cor br"></div>
+
+<div id="hud">
+  <div id="title-bar">
+    <h1>VEDHAS</h1>
+    <p>BIOMIMETIC PROBOSCIS ARCHITECTURE · LUNAR MISSION SIMULATION · ISRO</p>
+  </div>
+
+  <div id="phase-badge">
+    <div id="phase-name">PHASE 1 — ORBITAL EJECTION</div>
+    <div id="phase-time">T + 0 s</div>
+  </div>
+
+  <!-- Telemetry -->
+  <div class="side-panel" id="telem-panel">
+    <div class="panel-title">◈ LIVE TELEMETRY</div>
+    <div class="trow"><span class="tlabel">HAV ALT</span><span class="tval blue" id="t-alt">15.00 km</span></div>
+    <div class="trow"><span class="tlabel">HAV VEL</span><span class="tval blue" id="t-hvel">1660 m/s</span></div>
+    <div class="trow"><span class="tlabel">DART VEL</span><span class="tval" id="t-dvel">0 m/s</span></div>
+    <div class="trow"><span class="tlabel">FLYWHEEL</span><span class="tval" id="t-spin">0 RPM</span></div>
+    <div class="trow"><span class="tlabel">INT TEMP</span><span class="tval" id="t-temp">+22°C</span></div>
+    <div class="sbar-wrap">
+      <div class="sbar-lbl">BATTERY</div>
+      <div class="sbar"><div class="sbar-fill" id="batt-fill" style="width:100%"></div></div>
+    </div>
+    <div class="trow"><span class="tlabel">BATT</span><span class="tval" id="t-batt">100%</span></div>
+    <div class="trow"><span class="tlabel">G-FORCE</span><span class="tval warm" id="t-g">0 G</span></div>
+    <div class="trow"><span class="tlabel">DEPTH</span><span class="tval" id="t-depth">—</span></div>
+    <div class="trow"><span class="tlabel">IMU</span><span class="tval" id="t-imu">NOMINAL</span></div>
+    <div class="trow"><span class="tlabel">STATUS</span><span class="tval" id="t-status">STANDBY</span></div>
+  </div>
+
+  <!-- Anatomy -->
+  <div class="side-panel" id="anatomy-panel">
+    <div class="panel-title">◈ DART SYSTEMS</div>
+    <div class="aitem" id="a-flywheel"><div class="adot" id="d-flywheel"></div>Titanium Flywheel</div>
+    <div class="aitem" id="a-coilgun"><div class="adot" id="d-coilgun"></div>EM Coilgun</div>
+    <div class="aitem" id="a-sabot"><div class="adot" id="d-sabot"></div>Al Sabot</div>
+    <div class="aitem" id="a-retro"><div class="adot" id="d-retro"></div>Retro-Kick Motor</div>
+    <div class="aitem" id="a-wc"><div class="adot" id="d-wc"></div>WC Crown (Impact)</div>
+    <div class="aitem" id="a-tail"><div class="adot" id="d-tail"></div>Tail / Surface Unit</div>
+    <div class="aitem" id="a-squib"><div class="adot" id="d-squib"></div>Nitinol Ring + Spring Cap</div>
+    <div class="aitem" id="a-sma"><div class="adot" id="d-sma"></div>Nitinol SMA Actuator</div>
+    <div class="aitem" id="a-sensor"><div class="adot" id="d-sensor"></div>NIR/Raman + ISFET</div>
+    <div class="aitem" id="a-tether"><div class="adot" id="d-tether"></div>Fiber Optic Tether</div>
+    <div class="aitem" id="a-uhf"><div class="adot" id="d-uhf"></div>UHF Burst TX</div>
+  </div>
+
+  <!-- Timeline -->
+  <div id="timeline">
+    <div class="tlphases">
+      <div class="tlph active" id="tp1" onclick="jump(1)"><div class="tlnum">1</div><div>EJECTION</div><div style="color:#444;font-size:7.5px">T+0s</div></div>
+      <div class="tlph" id="tp2" onclick="jump(2)"><div class="tlnum">2</div><div>DESCENT</div><div style="color:#444;font-size:7.5px">T+2s</div></div>
+      <div class="tlph" id="tp3" onclick="jump(3)"><div class="tlnum">3</div><div>IMPACT</div><div style="color:#444;font-size:7.5px">T+136s</div></div>
+      <div class="tlph" id="tp4" onclick="jump(4)"><div class="tlnum">4</div><div>ACTUATION</div><div style="color:#444;font-size:7.5px">T+137s</div></div>
+      <div class="tlph" id="tp5" onclick="jump(5)"><div class="tlnum">5</div><div>DATA ACQ.</div><div style="color:#444;font-size:7.5px">T+141s</div></div>
+      <div class="tlph" id="tp6" onclick="jump(6)"><div class="tlnum">6</div><div>RELAY</div><div style="color:#444;font-size:7.5px">T+50min</div></div>
+    </div>
+    <div id="tl-prog"><div id="tl-prog-fill" style="width:0%"></div></div>
+  </div>
+
+  <!-- Controls -->
+  <div id="controls">
+    <button class="cbtn" onclick="prevPhase()">◀ PREV</button>
+    <button class="cbtn green" id="pbtn" onclick="togglePlay()">⏸ PAUSE</button>
+    <button class="cbtn" onclick="nextPhase()">NEXT ▶</button>
+    <button class="cbtn" id="spdbtn" onclick="cycleSpeed()">SPEED ⚡ 1×</button>
+    <button class="cbtn" onclick="resetSim()">↺ RESET</button>
+  </div>
+
+  <!-- Hex packet overlay -->
+  <div id="pkt-ovl">
+    <h2>◈ TELEMETRY PACKET ENCODED</h2>
+    <div class="hgrid" id="hex-grid"></div>
+    <div class="pkt-fields">
+      <div>SENSOR ID: <span>0xVD-MC-007</span></div>
+      <div>DEPLOY STATUS: <span>OK [0x01]</span></div>
+      <div>INT. TEMP: <span id="pkt-temp">-42°C [0xD6]</span></div>
+      <div>BATTERY: <span>72% [0x48]</span></div>
+      <div>NIR RESULT: <span>ICE DETECTED [0xC3]</span></div>
+      <div>RAMAN: <span>H₂O-ICE CONFIRMED [0x7F]</span></div>
+      <div>ISFET pH: <span>7.2 [0x49]</span></div>
+      <div>GRID CELL: <span>PSR-47N [0xA3]</span></div>
+    </div>
+    <div style="margin-top:12px;font-size:9px;color:#555;letter-spacing:2px">PACKET: 48 BYTES · RELAY: PENDING HAV PASS</div>
+  </div>
+
+  <!-- Signal rings overlay -->
+  <div id="sig-ovl">
+    <div class="rings"><div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="ring"></div></div>
+    <div class="sig-lbl">BURST TX · 48 BYTES · &lt;0.5s</div>
+  </div>
+
+  <!-- Mission complete -->
+  <div id="mission-complete">
+    <h2>✓ MISSION COMPLETE</h2>
+    <p>DATA INGESTED · TARGETING MATRIX UPDATED · DART POWERED DOWN</p>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//   VEDHAS — MOSQUITO DART  |  FULL MISSION SIMULATION ENGINE
+// ══════════════════════════════════════════════════════════════
+
+const cv = document.getElementById('c');
+const cx = cv.getContext('2d');
+let W, H;
+function resize() { W = cv.width = innerWidth; H = cv.height = innerHeight; }
+resize(); window.addEventListener('resize', resize);
+
+// ── State ─────────────────────────────────────────────────────
+const S = {
+  phase: 1, t: 0, playing: true,
+  speeds: [1,2,4,8], si: 0,
+  durations: [7, 8, 5, 6, 6, 9],
+  particles: [],
+  havX: 0, havY: 0,
+  dartX: 0, dartY: 0, dartAngle: 0,
+  p1EndX: 0, p1EndY: 0,   // dart position saved at end of Phase 1
+  sabotPeel: 0, retroF: 0,
+  penPct: 0, smaEx: 0, probeOut: 0,
+  telem: { alt:20000, hvel:1660, dvel:0, spin:0, temp:22, batt:100, g:0, depth:null, imu:'NOMINAL', status:'STANDBY' },
+  flags: { pktShown:false, pkt6Shown:false, finalShown:false }
+};
+
+// ── Stars ─────────────────────────────────────────────────────
+const STARS = Array.from({length:320},()=>({
+  x: Math.random(), y: Math.random()*0.75,
+  r: Math.random()*1.5+0.3,
+  b: 0.3+Math.random()*0.7,
+  tw: Math.random()*Math.PI*2,
+  sp: 0.008+Math.random()*0.025
+}));
+
+// ── Geometry helpers ──────────────────────────────────────────
+const SY = () => H*0.71;
+const OY = () => H*0.17;
+const CX = () => W*0.5;
+const RX = () => W*0.37;
+const RY = () => 28;
+
+function havOrbit(a) {
+  return { x: W/2+Math.cos(a)*RX(), y: OY()+20+Math.sin(a)*RY() };
+}
+
+function bz(p0,p1,p2,t){ return (1-t)*(1-t)*p0+2*(1-t)*t*p1+t*t*p2; }
+
+// ── Particles ─────────────────────────────────────────────────
+function spawnP(x,y,n,o={}){
+  for(let i=0;i<n;i++){
+    const base = o.angle??Math.random()*Math.PI*2;
+    const sp = (o.spread??Math.PI*2);
+    const a = base - sp/2 + Math.random()*sp;
+    const spd = (o.speed??2)*(0.5+Math.random()*0.6);
+    S.particles.push({x,y,vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,
+      life:1,decay:(o.decay??0.016)*(0.8+Math.random()*0.4),
+      r:(o.r??3)*(0.6+Math.random()*0.5),
+      color:o.color??'#ff8040', grav:o.grav??0.05});
+  }
+}
+function tickP(){
+  for(let i=S.particles.length-1;i>=0;i--){
+    const p=S.particles[i];
+    p.x+=p.vx; p.y+=p.vy; p.vy+=p.grav; p.life-=p.decay;
+    if(p.life<=0)S.particles.splice(i,1);
+  }
+}
+function drawP(){
+  S.particles.forEach(p=>{
+    cx.save(); cx.globalAlpha=p.life;
+    cx.fillStyle=p.color; cx.shadowColor=p.color; cx.shadowBlur=5;
+    cx.beginPath(); cx.arc(p.x,p.y,p.r*p.life,0,Math.PI*2); cx.fill();
+    cx.restore();
+  });
+}
+
+// ── Background ────────────────────────────────────────────────
+function drawBG(){
+  const g=cx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#010410'); g.addColorStop(0.55,'#040915'); g.addColorStop(1,'#0c0a06');
+  cx.fillStyle=g; cx.fillRect(0,0,W,H);
+
+  const now=Date.now()/1000;
+  STARS.forEach(s=>{
+    const a=0.25+0.75*((Math.sin(now*s.sp+s.tw)+1)/2)*s.b;
+    cx.save(); cx.globalAlpha=a;
+    cx.fillStyle='#b8d8ff'; cx.shadowColor='#c0d8ff'; cx.shadowBlur=3;
+    cx.beginPath(); cx.arc(s.x*W,s.y*H,s.r,0,Math.PI*2); cx.fill();
+    cx.restore();
+  });
+
+  const sy=SY(), xcr=CX();
+  // Surface glow rim
+  const sg=cx.createLinearGradient(0,sy-50,0,sy);
+  sg.addColorStop(0,'rgba(138,117,88,0)'); sg.addColorStop(1,'rgba(138,117,88,0.12)');
+  cx.fillStyle=sg; cx.fillRect(0,sy-50,W,50);
+
+  // Main surface
+  const sf=cx.createLinearGradient(0,sy,0,H);
+  sf.addColorStop(0,'#a08868'); sf.addColorStop(0.04,'#7a6048'); sf.addColorStop(0.25,'#4e4232'); sf.addColorStop(1,'#18120c');
+  cx.fillStyle=sf;
+  cx.beginPath(); cx.moveTo(0,sy);
+  for(let i=0;i<=32;i++){
+    const px=i/32*W, py=sy+Math.sin(i*0.65)*5+Math.sin(i*1.4)*3;
+    cx.lineTo(px,py);
+  }
+  cx.lineTo(W,H); cx.lineTo(0,H); cx.closePath(); cx.fill();
+
+  // Crater PSR shadow
+  const cr=cx.createRadialGradient(xcr,sy+2,8,xcr,sy+2,160);
+  cr.addColorStop(0,'rgba(6,5,3,0.92)'); cr.addColorStop(0.4,'rgba(20,14,8,0.55)'); cr.addColorStop(1,'rgba(0,0,0,0)');
+  cx.fillStyle=cr; cx.beginPath(); cx.ellipse(xcr,sy+3,160,30,0,0,Math.PI*2); cx.fill();
+
+  cx.save(); cx.font='9.5px Share Tech Mono'; cx.fillStyle='rgba(0,212,255,0.45)';
+  cx.textAlign='center'; cx.fillText('◈ PSR-47N TARGET CELL',xcr,sy+46); cx.restore();
+
+  // Grid lines
+  cx.save(); cx.strokeStyle='rgba(0,212,255,0.05)'; cx.lineWidth=1;
+  for(let i=0;i<18;i++){ const gx=i/18*W; cx.beginPath(); cx.moveTo(gx,sy); cx.lineTo(gx,H); cx.stroke(); }
+  cx.restore();
+
+  // ── Ice deposits in PSR crater (visible all phases — this is what dart will sample) ──
+  const iceTime=Date.now()/1000;
+  // Ice patches on surface inside crater shadow
+  cx.save();
+  const icePatch=[
+    {ox:-55,oy:6,rx:28,ry:4},{ox:30,oy:10,rx:18,ry:3},{ox:-18,oy:14,rx:22,ry:3.5},
+    {ox:55,oy:8,rx:14,ry:2.5},{ox:-80,oy:12,rx:12,ry:2},{ox:10,oy:18,rx:16,ry:3}
+  ];
+  icePatch.forEach((p,i)=>{
+    const pulse=0.55+Math.sin(iceTime*0.4+i*1.1)*0.35;
+    cx.globalAlpha=pulse*(S.phase>=3?0.0:0.55); // hide once penetrated
+    const ig=cx.createRadialGradient(xcr+p.ox,sy+p.oy,0,xcr+p.ox,sy+p.oy,p.rx);
+    ig.addColorStop(0,'rgba(200,238,255,0.9)'); ig.addColorStop(0.5,'rgba(160,216,240,0.5)'); ig.addColorStop(1,'rgba(120,190,220,0)');
+    cx.fillStyle=ig; cx.beginPath(); cx.ellipse(xcr+p.ox,sy+p.oy,p.rx,p.ry,0,0,Math.PI*2); cx.fill();
+  });
+  // Ice sparkle crystals
+  if(S.phase<3){[[xcr-40,sy+8],[xcr+22,sy+11],[xcr-10,sy+16],[xcr+50,sy+7],[xcr-68,sy+13]].forEach((pt,i)=>{
+    const sp=0.3+Math.abs(Math.sin(iceTime*1.2+i*2.1))*0.7;
+    cx.globalAlpha=sp*0.8; cx.fillStyle='#e8f8ff'; cx.shadowColor='#a8d8ea'; cx.shadowBlur=6;
+    cx.beginPath(); cx.arc(pt[0],pt[1],1.2,0,Math.PI*2); cx.fill(); cx.shadowBlur=0;
+  });}
+  cx.globalAlpha=1;
+  // Sub-surface ice layer
+  if(S.phase>=3){
+    const iy=sy+62;
+    cx.globalAlpha=0.13+Math.sin(Date.now()/900)*0.05;
+    const igl=cx.createLinearGradient(0,iy,0,iy+45);
+    igl.addColorStop(0,'#a8d8ea'); igl.addColorStop(1,'rgba(168,216,234,0)');
+    cx.fillStyle=igl; cx.fillRect(xcr-90,iy,180,45);
+    cx.globalAlpha=1;
+    cx.font='8px Share Tech Mono'; cx.fillStyle='rgba(168,216,234,0.4)';
+    cx.textAlign='center'; cx.fillText('≈ ICE / REGOLITH BOUNDARY',xcr,iy+38);
+  }
+  cx.restore();
+
+  // Ice label (pre-impact)
+  if(S.phase<3){
+    cx.save(); cx.font='8px Share Tech Mono'; cx.fillStyle='rgba(168,216,234,0.6)';
+    cx.textAlign='center'; cx.fillText('❄ H₂O-ICE DEPOSITS DETECTED — PSR SHADOW',xcr,sy+28); cx.restore();
+  }
+}
+
+// ── Draw HAV ──────────────────────────────────────────────────
+function drawHAV(x,y,a=1){
+  cx.save(); cx.globalAlpha=a; cx.translate(x,y);
+  // Engine glow
+  const gl=cx.createRadialGradient(-26,0,0,-26,0,22);
+  gl.addColorStop(0,'rgba(0,180,255,0.55)'); gl.addColorStop(1,'rgba(0,0,0,0)');
+  cx.fillStyle=gl; cx.beginPath(); cx.arc(-26,0,22,0,Math.PI*2); cx.fill();
+  // Body
+  cx.fillStyle='#c8dce8'; cx.strokeStyle='#78aac8'; cx.lineWidth=1.5;
+  cx.beginPath(); cx.roundRect(-22,-9,44,18,3); cx.fill(); cx.stroke();
+  // Solar panels
+  cx.fillStyle='#1a4888'; cx.strokeStyle='#1a60aa'; cx.lineWidth=0.8;
+  [[-8,-23,16,12],[- 8,11,16,12]].forEach(r=>{cx.fillRect(...r);cx.strokeRect(...r);});
+  // Panel grid
+  cx.strokeStyle='#0a4090'; cx.lineWidth=0.4;
+  for(let i=0;i<4;i++){
+    cx.beginPath(); cx.moveTo(-8+i*4,-23); cx.lineTo(-8+i*4,-11); cx.stroke();
+    cx.beginPath(); cx.moveTo(-8+i*4,11); cx.lineTo(-8+i*4,23); cx.stroke();
+  }
+  // Antenna
+  cx.strokeStyle='#90c0d8'; cx.lineWidth=1;
+  cx.beginPath(); cx.moveTo(18,0); cx.lineTo(26,-9); cx.stroke();
+  cx.beginPath(); cx.arc(26,-9,2,0,Math.PI*2); cx.stroke();
+  // Label
+  cx.font='bold 8px Share Tech Mono'; cx.fillStyle='#00d4ff'; cx.textAlign='center';
+  cx.fillText('HAV',0,3);
+  cx.restore();
+}
+
+// ── Draw dart in flight ───────────────────────────────────────
+function drawDartFlight(x,y,angle,a=1,spin=0){
+  cx.save(); cx.globalAlpha=a; cx.translate(x,y); cx.rotate(angle);
+  const L=34, R=4.5;
+  cx.shadowColor='#f0c040'; cx.shadowBlur=12;
+  // Tungsten sheath body
+  const bg=cx.createLinearGradient(-L/2,0,L/2,0);
+  bg.addColorStop(0,'#777'); bg.addColorStop(0.35,'#ccc'); bg.addColorStop(0.7,'#aaa'); bg.addColorStop(1,'#666');
+  cx.fillStyle=bg;
+  cx.beginPath(); cx.roundRect(-L/2,-R,L,R*2,2); cx.fill();
+  // WC tip
+  cx.fillStyle='#3e2e10';
+  cx.beginPath(); cx.moveTo(L/2+8,0); cx.lineTo(L/2,-R); cx.lineTo(L/2,R); cx.closePath(); cx.fill();
+  // Fins
+  cx.fillStyle='#909090';
+  [[-R-7,-R-7,-R],[-R+0,R+7,R]].forEach(([oy1,oy2,oy3])=>{
+    cx.beginPath(); cx.moveTo(-L/2,oy3); cx.lineTo(-L/2-9,oy2); cx.lineTo(-L/2-9,oy3); cx.closePath(); cx.fill();
+  });
+  // Flywheel ring
+  if(spin>0){
+    cx.strokeStyle=`rgba(255,200,50,${spin})`; cx.lineWidth=1.8;
+    cx.setLineDash([3,3]); cx.lineDashOffset=Date.now()/40%6;
+    cx.beginPath(); cx.arc(0,0,R+2,0,Math.PI*2); cx.stroke(); cx.setLineDash([]);
+  }
+  cx.restore();
+}
+
+// ── Draw sabot ────────────────────────────────────────────────
+function drawSabot(x,y,ang,peel){
+  cx.save(); cx.translate(x,y); cx.rotate(ang); cx.globalAlpha=Math.max(0,1-peel);
+  const L=22, R=5;
+  [-1,1].forEach(s=>{
+    cx.save(); cx.translate(0,s*peel*28); cx.rotate(s*peel*0.4);
+    cx.fillStyle='rgba(160,160,160,0.65)';
+    cx.beginPath(); cx.roundRect(-L/2,s<0?-R-1:0,L,R+1,1); cx.fill();
+    cx.restore();
+  });
+  cx.restore();
+}
+
+// ── Draw retro exhaust ────────────────────────────────────────
+function drawRetro(x,y,angle,f){
+  if(f<=0)return;
+  cx.save(); cx.translate(x,y); cx.rotate(angle+Math.PI);
+  const g=cx.createLinearGradient(0,0,0,28*f);
+  g.addColorStop(0,`rgba(255,160,40,${f})`); g.addColorStop(0.5,`rgba(255,70,15,${f*0.55})`); g.addColorStop(1,'rgba(255,40,0,0)');
+  cx.fillStyle=g;
+  cx.beginPath(); cx.moveTo(-4,0); cx.lineTo(4,0); cx.lineTo(2,28*f); cx.lineTo(-2,28*f); cx.closePath(); cx.fill();
+  cx.restore();
+}
+
+// ── Draw orbit trail ──────────────────────────────────────────
+function drawOrbit(a1,a2,alpha){
+  cx.save(); cx.globalAlpha=alpha; cx.strokeStyle='#00d4ff'; cx.lineWidth=0.8; cx.setLineDash([5,7]);
+  cx.beginPath(); cx.ellipse(W/2,OY()+20,RX(),RY(),0,a1,a2); cx.stroke(); cx.setLineDash([]); cx.restore();
+}
+
+// ── Subsurface dart ───────────────────────────────────────────
+function drawSubsurface(pct,smaEx,probeOut){
+  const sy=SY(), xcr=CX();
+  if(pct<=0)return;
+  cx.save();
+
+  // Regolith cutaway hole
+  cx.fillStyle='rgba(48,38,26,0.88)';
+  cx.beginPath(); cx.rect(xcr-10,sy,20,100); cx.fill();
+
+  // Ice vein shimmer
+  cx.globalAlpha=0.18+Math.sin(Date.now()/700)*0.06;
+  cx.fillStyle='#a8d8ea'; cx.beginPath(); cx.rect(xcr-10,sy+55,20,45); cx.fill();
+  cx.globalAlpha=1;
+
+  // Dart body underground
+  const dy=sy+pct*38;
+  const dg=cx.createLinearGradient(xcr-9,0,xcr+9,0);
+  dg.addColorStop(0,'#666'); dg.addColorStop(0.5,'#bbb'); dg.addColorStop(1,'#666');
+  cx.fillStyle=dg; cx.fillRect(xcr-8,dy-48,16,68);
+
+  // WC tip
+  cx.fillStyle='#251808';
+  cx.beginPath(); cx.moveTo(xcr-8,dy+20); cx.lineTo(xcr,dy+30); cx.lineTo(xcr+8,dy+20); cx.closePath(); cx.fill();
+
+  // SMA probe tube
+  if(smaEx>0.05){
+    const plen=smaEx*38;
+    cx.fillStyle='#18a860'; cx.fillRect(xcr-3,dy-48+8,6,plen);
+    // Sensor tip
+    cx.fillStyle='#00ffcc'; cx.shadowColor='#00ffcc'; cx.shadowBlur=10;
+    cx.beginPath(); cx.ellipse(xcr,dy-48+8+plen,5,3,0,0,Math.PI*2); cx.fill(); cx.shadowBlur=0;
+    // Pulse (phase 5+)
+    if(S.phase>=5){
+      const pr=6+Math.sin(Date.now()/90)*4;
+      cx.globalAlpha=0.4+Math.sin(Date.now()/90)*0.3;
+      cx.strokeStyle='#00ffcc'; cx.lineWidth=1;
+      cx.beginPath(); cx.ellipse(xcr,dy-48+8+plen,pr,pr*0.5,0,0,Math.PI*2); cx.stroke();
+      cx.globalAlpha=1;
+    }
+  }
+
+  // Tether line
+  if(probeOut>0 && smaEx>0.3){
+    cx.globalAlpha=Math.min(1,probeOut*1.5);
+    cx.strokeStyle='#40c888'; cx.lineWidth=1; cx.setLineDash([3,4]);
+    cx.beginPath(); cx.moveTo(xcr,sy+2); cx.lineTo(xcr,sy+8+probeOut*22); cx.stroke();
+    cx.setLineDash([]); cx.globalAlpha=1;
+  }
+
+  // Tail surface unit (appears after pct > 0.35)
+  if(pct>0.35){
+    const ta=Math.min(1,(pct-0.35)*3);
+    cx.globalAlpha=ta;
+    // Base disc
+    const tg=cx.createRadialGradient(xcr,sy,0,xcr,sy,20);
+    tg.addColorStop(0,'#b0c8d4'); tg.addColorStop(1,'#506070');
+    cx.fillStyle=tg; cx.beginPath(); cx.ellipse(xcr,sy+1,16,7,0,0,Math.PI*2); cx.fill();
+    // Stability fins
+    cx.fillStyle='#708898';
+    [-1,1].forEach(s=>{
+      cx.beginPath(); cx.moveTo(xcr,sy+1); cx.lineTo(xcr+s*26,sy+8); cx.lineTo(xcr+s*18,sy+3); cx.closePath(); cx.fill();
+    });
+    // UHF Antenna
+    cx.strokeStyle='#00d4ff'; cx.lineWidth=1.8; cx.shadowColor='#00d4ff'; cx.shadowBlur=8;
+    cx.beginPath(); cx.moveTo(xcr,sy-2); cx.lineTo(xcr,sy-22-Math.sin(Date.now()/280)*2); cx.stroke(); cx.shadowBlur=0;
+    // UHF TX glow (phase 5/6)
+    if(S.phase>=5){
+      const ua=0.4+Math.sin(Date.now()/200)*0.4;
+      cx.globalAlpha=ta*ua;
+      cx.strokeStyle='#ff8040'; cx.lineWidth=1;
+      cx.beginPath(); cx.arc(xcr,sy-22,6+Math.sin(Date.now()/160)*3,0,Math.PI*2); cx.stroke();
+    }
+    cx.globalAlpha=1;
+  }
+  cx.restore();
+}
+
+// ══ FLYWHEEL GAUGE ════════════════════════════════════════════
+function drawFlywheelGauge(cx2, cy2, rpm, maxRpm) {
+  const R=48, r=36;
+  // Outer ring
+  cx.save(); cx.translate(cx2,cy2);
+  cx.strokeStyle='rgba(0,212,255,0.25)'; cx.lineWidth=1;
+  cx.beginPath(); cx.arc(0,0,R+6,0,Math.PI*2); cx.stroke();
+  // Arc track background
+  cx.strokeStyle='rgba(255,255,255,0.08)'; cx.lineWidth=8;
+  cx.beginPath(); cx.arc(0,0,R,-Math.PI*0.75,Math.PI*0.75); cx.stroke();
+  // Colored fill arc (yellow→orange→red as RPM rises)
+  const pct=rpm/maxRpm;
+  const hue=60-pct*50;
+  const endA=-Math.PI*0.75+pct*Math.PI*1.5;
+  const arcG=cx.createLinearGradient(-R,0,R,0);
+  arcG.addColorStop(0,`hsl(60,100%,55%)`); arcG.addColorStop(1,`hsl(${hue},100%,55%)`);
+  cx.strokeStyle=arcG; cx.lineWidth=8; cx.lineCap='round';
+  cx.shadowColor=`hsl(${hue},100%,60%)`; cx.shadowBlur=14;
+  cx.beginPath(); cx.arc(0,0,R,-Math.PI*0.75,endA); cx.stroke();
+  cx.shadowBlur=0;
+  // Tick marks
+  cx.strokeStyle='rgba(255,255,255,0.3)'; cx.lineWidth=1;
+  for(let i=0;i<=10;i++){
+    const ta=-Math.PI*0.75+i/10*Math.PI*1.5;
+    const inner=R-5, outer=R+2;
+    cx.beginPath(); cx.moveTo(Math.cos(ta)*inner,Math.sin(ta)*inner); cx.lineTo(Math.cos(ta)*outer,Math.sin(ta)*outer); cx.stroke();
+  }
+  // Needle
+  const na=-Math.PI*0.75+pct*Math.PI*1.5;
+  cx.strokeStyle='#fff'; cx.lineWidth=2; cx.lineCap='round'; cx.shadowColor='#fff'; cx.shadowBlur=6;
+  cx.beginPath(); cx.moveTo(0,0); cx.lineTo(Math.cos(na)*r,Math.sin(na)*r); cx.stroke();
+  cx.fillStyle='#fff'; cx.beginPath(); cx.arc(0,0,4,0,Math.PI*2); cx.fill();
+  cx.shadowBlur=0;
+  // Center text
+  cx.font='bold 11px Share Tech Mono'; cx.fillStyle='#f0c040'; cx.textAlign='center';
+  cx.fillText(rpm.toLocaleString(),0,14);
+  cx.font='7px Share Tech Mono'; cx.fillStyle='#aaa';
+  cx.fillText('RPM',0,24);
+  cx.font='8px Share Tech Mono'; cx.fillStyle='rgba(0,212,255,0.8)';
+  cx.fillText('FLYWHEEL',0,-R-12);
+  cx.restore();
+}
+
+// ═══ PHASE RENDERERS ════════════════════════════════════════
+
+// Phase 1 — Orbital Ejection
+function p1(t){
+  const startA=Math.PI+0.35, a=startA+t*0.55;
+  const hp=havOrbit(a); S.havX=hp.x; S.havY=hp.y;
+
+  drawOrbit(Math.PI,Math.PI*2,0.22); drawOrbit(0,Math.PI,0.08);
+  drawHAV(S.havX,S.havY);
+
+  // HAV speed label
+  cx.save(); cx.font='9.5px Share Tech Mono'; cx.fillStyle='rgba(0,212,255,0.65)';
+  cx.fillText(`v = 1660 m/s  |  ALT = 20 km`,S.havX-68,S.havY-20); cx.restore();
+
+  const T=S.telem;
+
+  // ── HAV Geofence Targeting Reticle (during spin-up only) ──
+  if(t<0.30){
+    const gcx=CX(), gcy=SY();
+    const geoPct=t/0.30;
+    cx.save();
+    // Lock-on beam from HAV to crater
+    cx.globalAlpha=0.35*geoPct;
+    cx.strokeStyle='#00ffcc'; cx.lineWidth=1; cx.setLineDash([4,6]);
+    cx.beginPath(); cx.moveTo(S.havX,S.havY+10); cx.lineTo(gcx,gcy); cx.stroke();
+    cx.setLineDash([]);
+    // Geofence grid over crater
+    cx.globalAlpha=0.18*geoPct;
+    cx.strokeStyle='#00ffcc'; cx.lineWidth=0.8;
+    const gw=120, gh=22;
+    for(let gi=0;gi<=4;gi++){
+      const gx2=gcx-gw/2+gi*gw/4;
+      cx.beginPath(); cx.moveTo(gx2,gcy-gh); cx.lineTo(gx2,gcy+gh); cx.stroke();
+    }
+    for(let gi=0;gi<=2;gi++){
+      const gy2=gcy-gh+gi*gh;
+      cx.beginPath(); cx.moveTo(gcx-gw/2,gy2); cx.lineTo(gcx+gw/2,gy2); cx.stroke();
+    }
+    // Corner brackets
+    cx.globalAlpha=0.6*geoPct; cx.lineWidth=2;
+    [[gcx-gw/2,gcy-gh,1,1],[gcx+gw/2,gcy-gh,-1,1],[gcx-gw/2,gcy+gh,1,-1],[gcx+gw/2,gcy+gh,-1,-1]].forEach(([bx,by,sx2,sy2])=>{
+      cx.beginPath(); cx.moveTo(bx,by+sy2*10); cx.lineTo(bx,by); cx.lineTo(bx+sx2*10,by); cx.stroke();
+    });
+    // Pulsing lock circle
+    const lockR=18+Math.sin(Date.now()/120)*5;
+    cx.globalAlpha=0.4*geoPct*(0.5+Math.sin(Date.now()/200)*0.5);
+    cx.strokeStyle='#00ffcc'; cx.lineWidth=1.5;
+    cx.beginPath(); cx.arc(gcx,gcy,lockR,0,Math.PI*2); cx.stroke();
+    // Lock label
+    cx.globalAlpha=0.8*geoPct; cx.font='9px Share Tech Mono'; cx.fillStyle='#00ffcc';
+    cx.textAlign='center'; cx.fillText('◈ HAV GEOFENCE LOCK — PSR-47N',gcx,gcy-32);
+    cx.restore();
+  }
+
+  if(t<0.30){
+    // ── Detailed Flywheel Spin-Up ──
+    const spinPct = t/0.30;
+    T.spin = Math.round(spinPct*20000);
+    // Big flywheel gauge in center of scene
+    const gx=W/2, gy=H*0.4;
+    drawFlywheelGauge(gx, gy, T.spin, 20000);
+    // Spinning disc visual inside HAV
+    cx.save(); cx.translate(S.havX+6,S.havY);
+    const rpm60=T.spin/60;
+    cx.rotate((Date.now()/1000)*rpm60*0.15);
+    // Multi-spoke disc
+    for(let sp=0;sp<8;sp++){
+      cx.save(); cx.rotate(sp*Math.PI/4);
+      cx.fillStyle=`rgba(240,192,64,${0.15+spinPct*0.6})`;
+      cx.fillRect(-1,-6,2,6);
+      cx.restore();
+    }
+    cx.strokeStyle=`rgba(240,192,64,${0.4+spinPct*0.5})`; cx.lineWidth=2;
+    cx.beginPath(); cx.arc(0,0,7,0,Math.PI*2); cx.stroke();
+    cx.restore();
+    // Vibration tremor lines
+    if(T.spin>12000){
+      cx.save(); cx.globalAlpha=(T.spin-12000)/8000*0.5;
+      cx.strokeStyle='#f0c040'; cx.lineWidth=0.8;
+      for(let vi=0;vi<4;vi++){
+        const vx=S.havX+(-2+vi*1.5)+Math.sin(Date.now()/30+vi)*2;
+        cx.beginPath(); cx.moveTo(vx,S.havY-12); cx.lineTo(vx,S.havY+12); cx.stroke();
+      }
+      cx.restore();
+    }
+    // Progress annotation
+    cx.save(); cx.font='10px Share Tech Mono'; cx.fillStyle='#f0c040'; cx.textAlign='center';
+    cx.fillText(`TITANIUM FLYWHEEL SPIN-UP`,W/2,H*0.4+72);
+    cx.font='9px Share Tech Mono'; cx.fillStyle='rgba(0,212,255,0.8)';
+    cx.fillText(`TARGET: 20,000 RPM  ·  GYROSCOPIC STABILISATION`,W/2,H*0.4+86);
+    cx.restore();
+    T.status='FLYWHEEL SPIN-UP';
+  } else if(t<0.58){
+    T.spin=20000;
+    const ft=(t-0.30)/0.28;
+    // Flash
+    if(ft<0.25){
+      cx.save(); cx.globalAlpha=(1-ft/0.25)*0.85; cx.fillStyle='#fff'; cx.shadowColor='#fff'; cx.shadowBlur=25;
+      cx.beginPath(); cx.arc(S.havX+8,S.havY,9,0,Math.PI*2); cx.fill(); cx.restore();
+    }
+    // Flywheel gauge (small, corner)
+    drawFlywheelGauge(W-90, 160, 20000, 20000);
+    // Ejected dart — straight down trajectory begins
+    S.dartX=S.havX-8-ft*60; S.dartY=S.havY+ft*20; S.dartAngle=Math.PI/2; S.sabotPeel=ft*0.4;
+    drawSabot(S.dartX,S.dartY,S.dartAngle-Math.PI/2,S.sabotPeel);
+    drawDartFlight(S.dartX,S.dartY,S.dartAngle-Math.PI/2,1,1);
+    if(Math.random()<0.3)spawnP(S.dartX,S.dartY,1,{color:'#80c0ff',speed:0.5,decay:0.07,r:1.5,grav:0,spread:0.4,angle:Math.PI});
+    cx.save(); cx.font='10px Share Tech Mono'; cx.fillStyle='#f0c040';
+    cx.fillText('EM COILGUN FIRE — Δv: −250 m/s',S.dartX-30,S.dartY-18); cx.restore();
+    T.status='COILGUN FIRING'; T.dvel=250;
+  } else {
+    T.spin=20000;
+    const st=(t-0.58)/0.42;
+    S.dartX=S.havX-68-st*20; S.dartY=S.havY+20+st*22; S.dartAngle=Math.PI/2; S.sabotPeel=0.4+st*0.6;
+    if(S.sabotPeel<0.92)drawSabot(S.dartX,S.dartY,S.dartAngle-Math.PI/2,S.sabotPeel);
+    drawDartFlight(S.dartX,S.dartY,S.dartAngle-Math.PI/2,1,1);
+    // Flywheel gauge (small)
+    drawFlywheelGauge(W-90, 160, 20000, 20000);
+    if(st>0.2&&Math.random()<0.18)spawnP(S.dartX,S.dartY,2,{color:'#999',speed:1.2,decay:0.025,r:2,grav:0.025,spread:Math.PI});
+    cx.save(); cx.font='10px Share Tech Mono'; cx.fillStyle='rgba(200,200,200,0.75)';
+    cx.fillText('SABOT SEPARATION — DISCARDED TO ORBIT',S.dartX-40,S.dartY-18); cx.restore();
+    T.status='SABOT SEPARATION'; T.dvel=250;
+  }
+  // ── Save dart position for Phase 2 to continue from (prevents double-launch) ──
+  S.p1EndX = S.dartX; S.p1EndY = S.dartY;
+  T.alt=20000; T.hvel=1660; T.g=0; updateTelem();
+}
+
+// ── Phase 2 — Smooth Angled Descent ────────
+function p2(t){
+  const sy=SY(), xcr=CX();
+  // Use saved Phase-1 dart endpoint so there is NO second launch
+  const sx=S.p1EndX||xcr-260, sy0=S.p1EndY||OY()+55;
+  const endY=sy-14;
+
+  // Smooth quadratic bezier to simulate gravity arc
+  const cpx = sx + (xcr - sx) * 0.7;
+  const cpy = sy0 + 20;
+
+  const px = (1-t)*(1-t)*sx + 2*(1-t)*t*cpx + t*t*xcr;
+  const py = (1-t)*(1-t)*sy0 + 2*(1-t)*t*cpy + t*t*endY;
+  
+  // Calculate tangent angle for dart rotation
+  const dx = 2*(1-t)*(cpx-sx) + 2*t*(xcr-cpx);
+  const dy = 2*(1-t)*(cpy-sy0) + 2*t*(endY-cpy);
+  let dartAng = Math.atan2(dy, dx);
+  // Ensure perfectly vertical just before impact
+  if(t>0.9) {
+    dartAng = dartAng + (Math.PI/2 - dartAng) * ((t-0.9)*10);
+  }
+
+  S.dartX=px; S.dartY=py;
+
+  // HAV recedes (already past, fade out quick)
+  const hp=havOrbit(Math.PI+0.72+t*0.22);
+  drawHAV(hp.x,hp.y,Math.max(0,0.7-t*2.5));
+  drawOrbit(Math.PI,Math.PI*2,0.10);
+
+  // Trajectory trace: bezier approximation of the arc path
+  cx.save(); cx.strokeStyle='rgba(240,192,64,0.15)'; cx.lineWidth=1; cx.setLineDash([4,9]);
+  cx.beginPath(); cx.moveTo(sx,sy0); cx.quadraticCurveTo(cpx,cpy,xcr,endY); cx.stroke();
+  cx.setLineDash([]); cx.restore();
+
+  // Retro motor (smooth firing)
+  if(t<0.30){
+    const rf=(0.30-t)/0.30;
+    cx.save(); cx.translate(S.dartX,S.dartY); cx.rotate(dartAng+Math.PI);
+    const rg=cx.createLinearGradient(0,0,0,-26*rf);
+    rg.addColorStop(0,`rgba(255,150,40,${rf})`); rg.addColorStop(0.5,`rgba(255,60,10,${rf*0.5})`); rg.addColorStop(1,'rgba(255,30,0,0)');
+    cx.fillStyle=rg; cx.beginPath(); cx.moveTo(-4,0); cx.lineTo(4,0); cx.lineTo(2,-26*rf); cx.lineTo(-2,-26*rf); cx.closePath(); cx.fill();
+    cx.restore();
+    if(Math.random()<0.4)spawnP(S.dartX,S.dartY,2,{color:'#ff7020',speed:1.8,decay:0.05,r:2.5,grav:0,angle:dartAng+Math.PI,spread:0.4});
+    S.telem.status='RETRO MOTOR BRAKING';
+  } else {
+    S.telem.status='FREE FALL ↓';
+  }
+
+  // Flywheel gauge
+  drawFlywheelGauge(W-90,160,20000,20000);
+
+  // Draw dart — angle transitions smoothly
+  drawDartFlight(S.dartX,S.dartY,dartAng,1,1);
+  // Tiny trail
+  if(Math.random()<0.22)spawnP(S.dartX,S.dartY,1,{color:'rgba(240,192,64,0.3)',speed:0.5,decay:0.06,r:1.2,grav:0,spread:0.2,angle:dartAng+Math.PI});
+
+  const dv=Math.round(250*(1-t) + 360*t);
+  const alt=Math.round(20000*(1-t));
+  S.telem.dvel=dv; S.telem.alt=alt; S.telem.spin=20000;
+  S.telem.g=(0.16).toFixed(2); S.telem.temp=Math.round(22-t*35);
+  cx.save(); cx.font='9.5px Share Tech Mono'; cx.fillStyle='rgba(240,192,64,0.8)';
+  cx.fillText(`ALT: ${(alt/1000).toFixed(1)} km  v: ${dv} m/s`,S.dartX+14,S.dartY+12); cx.restore();
+  updateTelem();
+}
+
+// Phase 3 — Kinetic Impact
+function p3(t){
+  const sy=SY(), xcr=CX();
+  if(t<0.22){
+    const it=t/0.22;
+    drawDartFlight(xcr,sy-14+it*14,Math.PI/2,1,0.7);
+    if(it>0.75){
+      cx.save(); cx.globalAlpha=(1-(it-0.75)/0.25)*0.9;
+      const fl=cx.createRadialGradient(xcr,sy,0,xcr,sy,65);
+      fl.addColorStop(0,'rgba(255,220,100,1)'); fl.addColorStop(0.5,'rgba(255,70,20,0.55)'); fl.addColorStop(1,'rgba(0,0,0,0)');
+      cx.fillStyle=fl; cx.beginPath(); cx.arc(xcr,sy,65,0,Math.PI*2); cx.fill(); cx.restore();
+    }
+    S.telem.g=Math.round(it*3500); S.telem.status=it>0.8?'IMPACT!':'TERMINAL VEL.'; S.telem.dvel=Math.round(402*(1-it*0.85));
+  } else {
+    const pt=(t-0.22)/0.78; S.penPct=pt;
+    drawSubsurface(pt,0,0);
+    if(pt<0.35&&Math.random()<0.4){
+      const ea=-Math.PI/2+(Math.random()-0.5)*Math.PI*0.8;
+      spawnP(xcr,sy,3,{color:Math.random()<0.3?'#a8d8ea':'#8a7060',speed:2+Math.random()*3.5,decay:0.014,r:3,grav:0.09,angle:ea,spread:0.25});
+    }
+    // Shockwave rings
+    cx.save();
+    [0.3,0.52,0.72].forEach(rp=>{
+      if(pt>rp){
+        const ra=(pt-rp)/(1-rp);
+        cx.globalAlpha=Math.max(0,0.55-ra*0.55); cx.strokeStyle='#ff8040'; cx.lineWidth=1.8;
+        cx.beginPath(); cx.ellipse(xcr,sy,ra*90,ra*14,0,0,Math.PI*2); cx.stroke();
+      }
+    });
+    cx.restore();
+    S.telem.g=Math.round(3500*(1-pt)); S.telem.depth=`${(pt*4.5).toFixed(1)} m`;
+    S.telem.status=pt>0.85?'FULL STOP — 0G':'PENETRATING';
+    S.telem.dvel=Math.round(402*Math.max(0,1-pt*3.2));
+  }
+  updateTelem();
+}
+
+// ══ DETAILED SUBSURFACE DART (Phase 4 zoom view) ══════════════
+function drawSubsurfaceDetailed(smaEx, nitinolT, springT, probeOut){
+  const sy=SY(), xcr=CX();
+  const dy=sy+38;
+  cx.save();
+
+  // Regolith cutaway
+  cx.fillStyle='rgba(48,38,26,0.9)'; cx.fillRect(xcr-14,sy,28,110);
+  // Ice layer
+  cx.globalAlpha=0.2+Math.sin(Date.now()/700)*0.06;
+  cx.fillStyle='#a8d8ea'; cx.fillRect(xcr-14,sy+60,28,50); cx.globalAlpha=1;
+
+  // ── Outer sheath (Tungsten alloy) ──
+  const dg=cx.createLinearGradient(xcr-12,0,xcr+12,0);
+  dg.addColorStop(0,'#555'); dg.addColorStop(0.5,'#bbb'); dg.addColorStop(1,'#555');
+  cx.fillStyle=dg; cx.fillRect(xcr-11,dy-50,22,80);
+  // WC tip
+  cx.fillStyle='#251808';
+  cx.beginPath(); cx.moveTo(xcr-11,dy+30); cx.lineTo(xcr,dy+44); cx.lineTo(xcr+11,dy+30); cx.closePath(); cx.fill();
+
+  // ── Nitinol Ring Cap (expanding to unlock) ──
+  if(nitinolT>0){
+    const rings=[0.0,0.12,0.24];
+    rings.forEach((off,ri)=>{
+      const phase=Math.min(1,(nitinolT-off)/0.4);
+      if(phase<=0)return;
+      const rw=4+phase*14; // ring expands outward
+      const ry2=dy-50+8+ri*7;
+      cx.save();
+      cx.strokeStyle=`rgba(255,160,40,${(1-phase)*0.9})`;
+      cx.lineWidth=3-ri*0.5;
+      cx.shadowColor='rgba(255,160,40,0.8)'; cx.shadowBlur=10;
+      cx.beginPath(); cx.ellipse(xcr,ry2,rw,2.5,0,0,Math.PI*2); cx.stroke();
+      cx.restore();
+    });
+    // Label
+    cx.save(); cx.font='9px Share Tech Mono'; cx.fillStyle='rgba(255,160,40,0.9)';
+    cx.textAlign='left'; cx.fillText('NITINOL RING EXPANDING',xcr+18,dy-50+10);
+    cx.font='8px Share Tech Mono'; cx.fillStyle='rgba(255,160,40,0.6)';
+    cx.fillText('THERMAL → SHAPE MEMORY UNLOCK',xcr+18,dy-50+21);
+    cx.restore();
+  }
+
+  // ── Spring push (after nitinol unlocks) ──
+  if(springT>0){
+    const springCoils=7, springH=springT*28;
+    const sx2=xcr, sy2=dy-50+20;
+    cx.save(); cx.strokeStyle='rgba(180,220,255,0.85)'; cx.lineWidth=1.5;
+    cx.shadowColor='#80c8ff'; cx.shadowBlur=6;
+    // Draw compressed-to-extended spring
+    for(let ci=0;ci<springCoils;ci++){
+      const cy2=sy2+ci*(springH/springCoils);
+      const w=5+ci*0.3;
+      cx.beginPath();
+      cx.moveTo(sx2-w,cy2);
+      cx.bezierCurveTo(sx2-w,cy2+2,sx2+w,cy2+2,sx2+w,cy2+(springH/springCoils));
+      cx.stroke();
+    }
+    cx.restore();
+    cx.save(); cx.font='9px Share Tech Mono'; cx.fillStyle='rgba(180,220,255,0.85)';
+    cx.textAlign='left'; cx.fillText('SPRING LOADED PUSH',xcr+18,dy-50+35);
+    cx.font='8px Share Tech Mono'; cx.fillStyle='rgba(180,220,255,0.55)';
+    cx.fillText('NO CHEMICAL PROPELLANT',xcr+18,dy-50+46);
+    cx.restore();
+  }
+
+  // ── SMA inner tube extending ──
+  if(smaEx>0.05){
+    const plen=smaEx*42;
+    // Nitinol SMA actuator rod
+    const smaG=cx.createLinearGradient(xcr-4,0,xcr+4,0);
+    smaG.addColorStop(0,'#107848'); smaG.addColorStop(0.5,'#20e880'); smaG.addColorStop(1,'#107848');
+    cx.fillStyle=smaG; cx.fillRect(xcr-4,dy-50+18,8,plen);
+    // Heat glow on SMA
+    cx.save(); cx.globalAlpha=0.25+Math.sin(Date.now()/120)*0.15;
+    cx.fillStyle='#f0c040'; cx.fillRect(xcr-4,dy-50+18,8,plen);
+    cx.restore();
+    // PTFE O-ring lock marker
+    if(smaEx>0.7){
+      cx.save();
+      cx.strokeStyle='rgba(0,255,200,0.9)'; cx.lineWidth=2; cx.shadowColor='#00ffcc'; cx.shadowBlur=8;
+      cx.beginPath(); cx.ellipse(xcr,dy-50+18+plen,6,2.5,0,0,Math.PI*2); cx.stroke();
+      cx.restore();
+      cx.save(); cx.font='9px Share Tech Mono'; cx.fillStyle='rgba(0,255,200,0.85)';
+      cx.textAlign='left'; cx.fillText('PTFE O-RING LOCKED ✓',xcr+18,dy-50+18+plen); cx.restore();
+    }
+    // Sensor tip
+    cx.fillStyle='#00ffcc'; cx.shadowColor='#00ffcc'; cx.shadowBlur=12;
+    cx.beginPath(); cx.ellipse(xcr,dy-50+18+plen,5,3,0,0,Math.PI*2); cx.fill(); cx.shadowBlur=0;
+    // SMA label
+    cx.save(); cx.font='9px Share Tech Mono'; cx.fillStyle='rgba(32,232,128,0.85)';
+    cx.textAlign='left'; cx.fillText('SMA ACTUATOR EXTENDING',xcr+18,dy-50+18+plen*0.5);
+    cx.restore();
+  }
+
+  // Tether
+  if(probeOut>0){
+    cx.globalAlpha=Math.min(1,probeOut*2);
+    cx.strokeStyle='#40c888'; cx.lineWidth=1; cx.setLineDash([3,4]);
+    cx.beginPath(); cx.moveTo(xcr,sy+2); cx.lineTo(xcr,sy+8+probeOut*22); cx.stroke();
+    cx.setLineDash([]); cx.globalAlpha=1;
+  }
+
+  // Tail surface unit
+  const ta=Math.min(1,1);
+  cx.globalAlpha=ta;
+  const tg=cx.createRadialGradient(xcr,sy,0,xcr,sy,20);
+  tg.addColorStop(0,'#b0c8d4'); tg.addColorStop(1,'#506070');
+  cx.fillStyle=tg; cx.beginPath(); cx.ellipse(xcr,sy+1,16,7,0,0,Math.PI*2); cx.fill();
+  cx.fillStyle='#708898';
+  [-1,1].forEach(s=>{
+    cx.beginPath(); cx.moveTo(xcr,sy+1); cx.lineTo(xcr+s*26,sy+8); cx.lineTo(xcr+s*18,sy+3); cx.closePath(); cx.fill();
+  });
+  cx.strokeStyle='#00d4ff'; cx.lineWidth=1.8; cx.shadowColor='#00d4ff'; cx.shadowBlur=8;
+  cx.beginPath(); cx.moveTo(xcr,sy-2); cx.lineTo(xcr,sy-22); cx.stroke(); cx.shadowBlur=0;
+  cx.globalAlpha=1;
+  cx.restore();
+}
+
+// Phase 4 — Biomimetic Actuation (Nitinol ring + spring + SMA)
+function p4(t){
+  S.penPct=1;
+  const sy=SY(), xcr=CX();
+
+  // Step 1 (t:0→0.25): RHU heater warms Nitinol ring → ring expands → cap pops
+  // Step 2 (t:0.25→0.5): Spring pushes sensor tube down into ice
+  // Step 3 (t:0.5→1.0): SMA actuator drives tube further, locks in place
+
+  const nitinolT = Math.min(1, t/0.25);           // 0→1 in first 25%
+  const springT  = Math.max(0, Math.min(1,(t-0.22)/0.28)); // 0→1 in 22%→50%
+  const smaT     = Math.max(0, Math.min(1,(t-0.45)/0.55)); // 0→1 in 45%→100%
+  S.smaEx        = smaT;
+  S.probeOut     = smaT > 0.5 ? (smaT-0.5)/0.5 : 0;
+
+  drawSubsurfaceDetailed(S.smaEx, nitinolT, springT, S.probeOut);
+
+  // Phase annotations (left panel area)
+  const ax=CX()-W*0.22, ay=SY()-80;
+  cx.save(); cx.font='9px Share Tech Mono'; cx.textAlign='left';
+  // Step indicators
+  const steps=[
+    {label:'① RHU HEATS NITINOL RING', done: nitinolT>=1, active: t<0.25},
+    {label:'② RING EXPANDS — CAP RELEASED', done: springT>=0.8, active: t>=0.22&&t<0.5},
+    {label:'③ SPRING PUSHES TUBE INTO ICE', done: smaT>=0.1, active: t>=0.25&&t<0.5},
+    {label:'④ SMA EXTENDS — HARD STOP LOCK', done: S.smaEx>=0.9, active: t>=0.45},
+  ];
+  steps.forEach((s,i)=>{
+    const col=s.done?'#39ff14':s.active?'#f0c040':'#444';
+    cx.fillStyle=col; cx.shadowColor=col; cx.shadowBlur=s.active?6:0;
+    cx.fillText((s.done?'✓ ':s.active?'▶ ':'  ')+s.label, ax, ay+i*16);
+  });
+  cx.shadowBlur=0; cx.restore();
+
+  // Banana-pill Nitinol heat note
+  if(t<0.35){
+    cx.save(); cx.font='8px Share Tech Mono'; cx.fillStyle='rgba(255,160,40,0.65)';
+    cx.textAlign='center';
+    cx.fillText('⚛ SHAPE-MEMORY ALLOY — HEAT-ACTUATED · ZERO CHEMICAL PROPELLANT',xcr,sy-52);
+    cx.restore();
+  }
+
+  S.telem.batt=Math.max(72,100-t*30); S.telem.temp=-40-t*6;
+  S.telem.imu='SETTLED — 0G';
+  S.telem.status=t<0.25?'NITINOL RING HEATING':t<0.45?'SPRING PUSH ACTIVE':t<0.7?'SMA EXTENDING':'PROBE LOCKED ✓';
+  updateTelem();
+}
+
+// Phase 5 — Data Acquisition
+let pktShown=false;
+function p5(t){
+  const sy=SY(), xcr=CX();
+  drawSubsurface(1,1,1);
+  // NIR/Raman pulse
+  if(t<0.45){
+    const ba=0.4+Math.sin(Date.now()/55)*0.5;
+    cx.save(); cx.globalAlpha=ba*0.75; cx.strokeStyle='#ff0088'; cx.lineWidth=1.2; cx.shadowColor='#ff0088'; cx.shadowBlur=8;
+    cx.beginPath(); cx.moveTo(xcr,sy+95); cx.lineTo(xcr-18,sy+112); cx.stroke();
+    cx.beginPath(); cx.moveTo(xcr,sy+95); cx.lineTo(xcr+18,sy+100); cx.stroke(); cx.restore();
+    cx.save(); cx.font='9.5px Share Tech Mono'; cx.fillStyle='#ff0088';
+    cx.textAlign='left'; cx.fillText('NIR/RAMAN PULSE',xcr+14,sy+88); cx.restore();
+  }
+  // Spectrum bars
+  if(t>0.18){
+    const bars=[0.45,0.78,1.0,0.88,0.62,0.92,0.54,0.80];
+    const bx=xcr+42, by=sy+58, bw=7, rise=Math.min(1,(t-0.18)/0.28);
+    cx.save();
+    bars.forEach((h,i)=>{
+      const hh=h*38*rise, hue=185+i*22;
+      cx.fillStyle=`hsl(${hue},100%,60%)`; cx.shadowColor=`hsl(${hue},100%,60%)`; cx.shadowBlur=4;
+      cx.fillRect(bx+i*(bw+2),by-hh,bw,hh);
+    });
+    cx.font='8.5px Share Tech Mono'; cx.fillStyle='#aaa'; cx.shadowBlur=0;
+    cx.fillText('SPECTRAL RESPONSE',bx,by+11); cx.restore();
+  }
+  // ISFET reading
+  if(t>0.3){
+    cx.save(); cx.font='9.5px Share Tech Mono'; cx.fillStyle='rgba(0,255,200,0.75)';
+    cx.textAlign='center'; cx.fillText('ISFET pH: 7.2 — ELECTROCHEMICAL OK',xcr,sy+40); cx.restore();
+  }
+  if(t>0.58&&!pktShown){ pktShown=true; showPkt(); }
+  S.telem.batt=72-t*5; S.telem.status=t<0.3?'SENSING':t<0.58?'PROCESSING':'PKT READY ✓';
+  updateTelem();
+}
+
+// Phase 6 — Zenith Burst Relay
+let pkt6Shown=false, missionDone=false;
+function p6(t){
+  drawSubsurface(1,1,1);
+  const sy=SY(), xcr=CX();
+  // HAV approaches zenith
+  const a0=Math.PI*0.82, a1=-Math.PI/2;
+  const ha=a0+(a1-a0)*Math.min(1,t*2);
+  const hp=havOrbit(ha);
+  S.havX = hp.x; S.havY = hp.y;
+  drawHAV(S.havX,S.havY);
+  drawOrbit(Math.PI,Math.PI*2,0.18);
+
+  // LoS cone
+  if(t>0.28){
+    const la=Math.min(1,(t-0.28)/0.28);
+    cx.save(); cx.globalAlpha=la*0.12;
+    const cg=cx.createLinearGradient(xcr,sy-20,S.havX,S.havY);
+    cg.addColorStop(0,'#ff8040'); cg.addColorStop(1,'rgba(255,128,64,0)');
+    cx.fillStyle=cg;
+    cx.beginPath(); cx.moveTo(xcr,sy-20); cx.lineTo(xcr-38,sy-85); cx.lineTo(S.havX-4,S.havY+4); cx.lineTo(S.havX+4,S.havY+4); cx.lineTo(xcr+38,sy-85); cx.closePath(); cx.fill();
+    cx.restore();
+    // LoS dashed beam
+    cx.save(); cx.globalAlpha=la*(0.28+Math.sin(Date.now()/130)*0.18); cx.strokeStyle='#ff8040'; cx.lineWidth=1;
+    cx.setLineDash([5,10]); cx.beginPath(); cx.moveTo(xcr,sy-20); cx.lineTo(S.havX,S.havY); cx.stroke(); cx.setLineDash([]); cx.restore();
+    cx.save(); cx.font='9px Share Tech Mono'; cx.fillStyle='rgba(255,128,64,0.6)'; cx.textAlign='center';
+    cx.fillText('◤ LINE-OF-SIGHT COMM CONE ◥',xcr,sy-90); cx.restore();
+  }
+
+  // Wake ping
+  if(t>0.44&&t<0.62){
+    const pt=(t-0.44)/0.18;
+    cx.save(); cx.globalAlpha=Math.sin(pt*Math.PI)*0.75; cx.strokeStyle='#00d4ff'; cx.lineWidth=2; cx.shadowColor='#00d4ff'; cx.shadowBlur=10;
+    cx.beginPath(); cx.arc(xcr,sy-12,pt*58,0,Math.PI*2); cx.stroke(); cx.restore();
+    cx.save(); cx.font='10px Share Tech Mono'; cx.fillStyle='#00d4ff'; cx.textAlign='center';
+    cx.fillText('WAKE-ON-INTERRUPT PING ↓',xcr,S.havY+18); cx.restore();
+  }
+
+  // Burst TX
+  if(t>0.63){
+    const bt=(t-0.63)/0.37;
+    document.getElementById('sig-ovl').style.display='block';
+    for(let i=0;i<5;i++){
+      const oy=(i-2)*5, sy2=sy-20+oy;
+      const progX=xcr+(S.havX-xcr)*bt;
+      cx.save(); cx.globalAlpha=0.72*(1-bt*0.5); cx.strokeStyle='#39ff14'; cx.lineWidth=1.4;
+      cx.shadowColor='#39ff14'; cx.shadowBlur=5; cx.setLineDash([7,4]); cx.lineDashOffset=-(Date.now()/28)%11;
+      cx.beginPath(); cx.moveTo(xcr,sy2); cx.lineTo(Math.min(progX,S.havX),sy2+(S.havY-sy2)*bt); cx.stroke();
+      cx.setLineDash([]); cx.restore();
+    }
+    cx.save(); cx.font='10px Share Tech Mono'; cx.fillStyle='#39ff14'; cx.textAlign='center';
+    cx.fillText(`BURST TX  ·  ${(bt*0.4).toFixed(2)}s / 0.40s  ·  48 BYTES`,xcr,sy-42); cx.restore();
+    if(bt>0.85&&!pkt6Shown){ pkt6Shown=true;
+      setTimeout(()=>{
+        document.getElementById('sig-ovl').style.display='none';
+        document.getElementById('mission-complete').style.display='block';
+      },1400);
+    }
+  }
+  S.telem.batt=t>0.92?0:Math.max(0,65-t*15);
+  S.telem.status=t<0.28?'HAV APPROACHING':t<0.44?'LoS OPEN':t<0.63?'WAKE PING':t<0.95?'BURST TX ↑':'POWERED DOWN';
+  updateTelem();
+}
+
+// ── Packet overlay ────────────────────────────────────────────
+function showPkt(){
+  const ov=document.getElementById('pkt-ovl'); ov.style.display='block';
+  const gd=document.getElementById('hex-grid'); gd.innerHTML='';
+  const bytes=['0xVD','0xMC','0x07','0x01','0x48','0xC3','0x7F','0x49','0xA3','0x2E','0xFF','0x00','0x3B','0xD4','0x91','0x5C','0x18','0xAA','0x60','0xF1','0x0B','0xE7','0x34','0x9A'];
+  bytes.forEach((b,i)=>setTimeout(()=>{ const d=document.createElement('div'); d.className='hbyte'; d.textContent=b; gd.appendChild(d); },i*45));
+  setTimeout(()=>{ ov.style.display='none'; },5500);
+}
+
+// ── Telemetry HUD ─────────────────────────────────────────────
+function st(id,v){ const e=document.getElementById(id); if(e)e.textContent=v; }
+function updateTelem(){
+  const t=S.telem;
+  st('t-alt',t.alt!=null?(t.alt/1000).toFixed(2)+' km':'—');
+  st('t-hvel',t.hvel.toLocaleString()+' m/s');
+  st('t-dvel',t.dvel+' m/s');
+  st('t-spin',t.spin.toLocaleString()+' RPM');
+  st('t-temp',(t.temp>=0?'+':'')+Math.round(t.temp)+'°C');
+  st('t-batt',Math.max(0,Math.round(t.batt))+'%');
+  st('t-g',Math.abs(t.g)+' G');
+  st('t-depth',t.depth??'—');
+  st('t-imu',t.imu);
+  st('t-status',t.status);
+  document.getElementById('batt-fill').style.width=Math.max(0,t.batt)+'%';
+  updateAnatomy();
+}
+
+function dot(id,state){
+  const d=document.getElementById('d-'+id), a=document.getElementById('a-'+id);
+  if(!d||!a)return;
+  d.className='adot'+(state?' '+state:'');
+  a.className='aitem'+(state==='on'?' on':state==='fired'?' fired':state==='done'?' done':'');
+}
+function updateAnatomy(){
+  const p=S.phase, t=S.t;
+  ['flywheel','coilgun','sabot','retro','wc','tail','squib','sma','sensor','tether','uhf'].forEach(k=>dot(k,''));
+  if(p===1){ if(t<0.28)dot('flywheel','on'); else if(t<0.55){dot('flywheel','done');dot('coilgun','on');dot('sabot','on');} else{dot('flywheel','done');dot('coilgun','done');dot('sabot','fired');} }
+  else if(p===2){ dot('flywheel','done');dot('coilgun','done');dot('sabot','fired');dot('retro',t<0.14?'on':'done'); }
+  else if(p===3){ dot('flywheel','done');dot('retro','done');dot('wc',t>0.2?'on':'');dot('tail',t>0.4?'on':''); }
+  else if(p===4){ dot('wc','done');dot('tail','done');dot('squib',t<0.25?'on':t<0.5?'fired':'done');dot('sma',t>0.45?'on':'');dot('tether',t>0.7?'on':''); }
+  else if(p===5){ dot('squib','fired');dot('sma','done');dot('tether','done');dot('sensor','on'); }
+  else if(p===6){ dot('sensor','done');dot('tether','done');dot('sma','done');dot('uhf',t>0.44?'on':''); }
+}
+
+// ── Timeline + phase UI ───────────────────────────────────────
+const PNAMES=['','PHASE 1 — ORBITAL EJECTION','PHASE 2 — VACUUM DESCENT','PHASE 3 — KINETIC IMPACT','PHASE 4 — BIOMIMETIC ACTUATION','PHASE 5 — DATA ACQUISITION','PHASE 6 — ZENITH BURST RELAY'];
+const PTIMES=['','T + 0 s','T + 2 s → 135 s','T + 136 s','T + 137 s → 140 s','T + 141 s → 145 s','T + 50 min'];
+function updatePhaseUI(){
+  document.getElementById('phase-name').textContent=PNAMES[S.phase];
+  document.getElementById('phase-time').textContent=PTIMES[S.phase];
+  for(let i=1;i<=6;i++){
+    const e=document.getElementById('tp'+i);
+    e.className='tlph'+(i===S.phase?' active':i<S.phase?' done':'');
+  }
+  document.getElementById('tl-prog-fill').style.width=((S.phase-1+S.t)/6*100)+'%';
+}
+
+// ── Main loop ─────────────────────────────────────────────────
+let last=null;
+function loop(ts){
+  if(!last)last=ts;
+  const dt=(ts-last)/1000; last=ts;
+  if(S.playing){
+    const dur=S.durations[S.phase-1];
+    S.t+=dt*S.speeds[S.si]/dur;
+    if(S.t>=1){
+      S.t=0;
+      if(S.phase<6){ S.phase++; pktShown=false; pkt6Shown=false; S.particles=[]; document.getElementById('pkt-ovl').style.display='none'; document.getElementById('sig-ovl').style.display='none'; document.getElementById('mission-complete').style.display='none'; }
+      else { S.t=1; S.playing=false; document.getElementById('pbtn').textContent='▶ PLAY'; }
+    }
+  }
+  cx.clearRect(0,0,W,H);
+  drawBG(); 
+  
+  tickP(); drawP();
+  switch(S.phase){ case 1:p1(S.t);break; case 2:p2(S.t);break; case 3:p3(S.t);break; case 4:p4(S.t);break; case 5:p5(S.t);break; case 6:p6(S.t);break; }
+  updatePhaseUI();
+  // ── Demo watermark (top-right corner) ──
+  cx.save();
+  cx.font='bold 24px Share Tech Mono'; // Made significantly larger
+  const dm='⚠ DEMO ANIMATION — NOT REAL';
+  const dmW=cx.measureText(dm).width+40;
+  cx.fillStyle='rgba(255,220,40,0.15)'; cx.strokeStyle='rgba(255,220,40,0.6)'; cx.lineWidth=2;
+  cx.beginPath(); cx.roundRect(W-dmW-20,20,dmW,44,6); cx.fill(); cx.stroke();
+  cx.fillStyle='rgba(255,220,40,0.95)'; cx.textAlign='left';
+  cx.fillText(dm,W-dmW+4,50);
+  cx.restore();
+  requestAnimationFrame(loop);
+}
+
+// ── Controls ──────────────────────────────────────────────────
+function togglePlay(){ S.playing=!S.playing; document.getElementById('pbtn').textContent=S.playing?'⏸ PAUSE':'▶ PLAY'; }
+function nextPhase(){ if(S.phase<6){S.phase++;S.t=0;pktShown=false;pkt6Shown=false;S.particles=[];document.getElementById('pkt-ovl').style.display='none';document.getElementById('sig-ovl').style.display='none';document.getElementById('mission-complete').style.display='none'; if(!S.playing){S.playing=true;document.getElementById('pbtn').textContent='⏸ PAUSE';}}}
+function prevPhase(){ if(S.phase>1){S.phase--;S.t=0;pktShown=false;pkt6Shown=false;S.particles=[];document.getElementById('pkt-ovl').style.display='none';document.getElementById('sig-ovl').style.display='none';document.getElementById('mission-complete').style.display='none'; if(!S.playing){S.playing=true;document.getElementById('pbtn').textContent='⏸ PAUSE';}}}
+function jump(p){ S.phase=p;S.t=0;pktShown=false;pkt6Shown=false;S.particles=[];document.getElementById('pkt-ovl').style.display='none';document.getElementById('sig-ovl').style.display='none';document.getElementById('mission-complete').style.display='none'; if(!S.playing){S.playing=true;document.getElementById('pbtn').textContent='⏸ PAUSE';}}
+function cycleSpeed(){ S.si=(S.si+1)%S.speeds.length; document.getElementById('spdbtn').textContent=`SPEED ⚡ ${S.speeds[S.si]}×`; }
+function resetSim(){ S.phase=1;S.t=0;S.playing=true;pktShown=false;pkt6Shown=false;S.particles=[];S.penPct=0;S.smaEx=0;S.probeOut=0;S.sabotPeel=0;S.retroF=0;S.p1EndX=0;S.p1EndY=0;S.telem={alt:20000,hvel:1660,dvel:0,spin:0,temp:22,batt:100,g:0,depth:null,imu:'NOMINAL',status:'STANDBY'};document.getElementById('pkt-ovl').style.display='none';document.getElementById('sig-ovl').style.display='none';document.getElementById('mission-complete').style.display='none';document.getElementById('pbtn').textContent='⏸ PAUSE';}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
